@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>HIIT Timer</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-phase="setup">
+
+<main id="setup" class="screen">
+  <h1>HIIT Timer</h1>
+
+  <section class="grid">
+    <div class="field"><label for="work">Work (sec)</label><div class="stepper" data-for="work" data-step="5"></div></div>
+    <div class="field"><label for="rest">Rest (sec)</label><div class="stepper" data-for="rest" data-step="5"></div></div>
+    <div class="field"><label for="sets">Work periods / round</label><div class="stepper" data-for="sets" data-step="1"></div></div>
+    <div class="field"><label for="rounds">Rounds</label><div class="stepper" data-for="rounds" data-step="1"></div></div>
+    <div class="field wide"><label for="roundRest">Rest between rounds (sec)</label><div class="stepper" data-for="roundRest" data-step="5"></div></div>
+    <div class="field wide"><label for="prep">Get-ready countdown (sec)</label><div class="stepper" data-for="prep" data-step="1"></div></div>
+  </section>
+
+  <section class="card">
+    <h2>Labels</h2>
+    <div class="bulk">
+      <input id="bulkLabel" type="text" placeholder="Label for all work periods" maxlength="30" autocomplete="off">
+      <button id="applyAll" class="btn small" type="button">Apply to all</button>
+    </div>
+    <div id="labelList"></div>
+    <p class="hint">Labels repeat every round.</p>
+  </section>
+
+  <label class="toggle"><input id="wake" type="checkbox" checked><span class="slider"></span> Keep screen awake</label>
+  <label class="toggle"><input id="sound" type="checkbox" checked><span class="slider"></span> Sound</label>
+
+  <p id="summary" class="summary"></p>
+  <button id="start" class="btn primary" type="button">Start</button>
+</main>
+
+<main id="timer" class="screen" hidden>
+  <div id="phaseName" class="phase">WORK</div>
+  <div id="label" class="label"></div>
+  <div id="clock" class="clock" aria-live="off">00</div>
+  <div id="progress" class="progress"></div>
+  <div id="next" class="next"></div>
+  <div class="controls">
+    <button id="prev" class="btn" type="button" aria-label="Previous">⏮</button>
+    <button id="pause" class="btn primary" type="button">Pause</button>
+    <button id="skip" class="btn" type="button" aria-label="Skip">⏭</button>
+    <button id="stop" class="btn danger" type="button">Stop</button>
+  </div>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
