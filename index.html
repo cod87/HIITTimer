@@ -14,8 +14,27 @@
 <body data-phase="setup">
 
 <main id="setup" class="screen">
-  <h1>HIIT Timer</h1>
+  <header class="setup-header">
+    <p class="eyebrow">YOUR WORKOUT, YOUR PACE</p>
+    <h1>HIIT Timer</h1>
+    <p>Build your intervals and get moving.</p>
+  </header>
 
+  <section class="card presets" aria-labelledby="presetsTitle">
+    <h2 id="presetsTitle">Saved timers</h2>
+    <div class="preset-save">
+      <input id="presetName" type="text" placeholder="Name this timer" maxlength="40" aria-label="Timer name">
+      <button id="savePreset" class="btn small" type="button">Save</button>
+    </div>
+    <div class="preset-load">
+      <select id="presetList" aria-label="Saved timers"></select>
+      <button id="loadPreset" class="btn small" type="button">Load</button>
+      <button id="deletePreset" class="btn small" type="button">Delete</button>
+    </div>
+    <p id="presetStatus" class="hint" role="status">Saved on this device.</p>
+  </section>
+
+  <h2 class="section-title">Intervals</h2>
   <section class="grid">
     <div class="field"><label for="work">Work (sec)</label><div class="stepper" data-for="work" data-step="5"></div></div>
     <div class="field"><label for="rest">Rest (sec)</label><div class="stepper" data-for="rest" data-step="5"></div></div>
@@ -37,6 +56,7 @@
 
   <label class="toggle"><input id="wake" type="checkbox" checked><span class="slider"></span> Keep screen awake</label>
   <label class="toggle"><input id="sound" type="checkbox" checked><span class="slider"></span> Sound</label>
+  <p id="audioStatus" class="hint" role="status"></p>
 
   <p id="summary" class="summary"></p>
   <button id="start" class="btn primary" type="button">Start</button>
@@ -48,11 +68,12 @@
   <div id="clock" class="clock" aria-live="off">00</div>
   <div id="progress" class="progress"></div>
   <div id="next" class="next"></div>
+  <p id="timerAudioStatus" class="timer-status" role="status"></p>
   <div class="controls">
-    <button id="prev" class="btn" type="button" aria-label="Previous">⏮</button>
-    <button id="pause" class="btn primary" type="button">Pause</button>
-    <button id="skip" class="btn" type="button" aria-label="Skip">⏭</button>
-    <button id="stop" class="btn danger" type="button">Stop</button>
+    <button id="prev" class="btn icon-btn" type="button" aria-label="Previous" title="Previous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M19 5 8 12l11 7z"/></svg></button>
+    <button id="pause" class="btn icon-btn primary" type="button" aria-label="Pause" title="Pause"><svg class="pause-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h3v14H8zM15 5h3v14h-3z"/></svg><svg class="play-icon" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="m8 5 11 7-11 7z"/></svg></button>
+    <button id="skip" class="btn icon-btn" type="button" aria-label="Next" title="Next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M5 5l11 7-11 7z"/></svg></button>
+    <button id="stop" class="btn icon-btn danger" type="button" aria-label="Stop" title="Stop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg></button>
   </div>
 </main>
 

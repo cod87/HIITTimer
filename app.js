@@ -2,6 +2,7 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
   const KEY = 'hiit-settings-v1';
+  const PRESETS_KEY = 'hiit-presets-v1';
   const DEFAULTS = { work: 40, rest: 20, sets: 3, rounds: 2, roundRest: 60, prep: 5, labels: [], wake: true, sound: true };
   const LIMITS = { work: [1, 3600], rest: [0, 3600], sets: [1, 50], rounds: [1, 50], roundRest: [0, 3600], prep: [0, 60] };
 
@@ -10,7 +11,10 @@
   function safeLoad() {
     try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
   }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch { /* ignore */ } }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(cfg)); }
+    catch { $('presetStatus').textContent = 'Changes could not be saved on this device.'; }
+  }
   const clamp = (k, v) => Math.min(LIMITS[k][1], Math.max(LIMITS[k][0], Math.round(Number(v)) || LIMITS[k][0]));
 
   /* ---------- Setup UI ---------- */
@@ -82,15 +86,104 @@
   cfg.labels = Array.from({ length: cfg.sets }, (_, i) => (cfg.labels || [])[i] || '');
   onChange();
 
+  /* ---------- Saved timers ---------- */
+  function readPresets() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(PRESETS_KEY) || '[]');
+      if (!Array.isArray(saved)) throw new Error('Invalid saved timers');
+      return saved.filter((preset) => preset && typeof preset.name === 'string' && preset.settings && typeof preset.settings === 'object');
+    } catch {
+      $('presetStatus').textContent = 'Saved timers could not be read on this device.';
+      return null;
+    }
+  }
+  function renderPresets(selectedName) {
+    const presets = readPresets();
+    const list = $('presetList');
+    list.replaceChildren();
+    if (!presets) {
+      $('savePreset').disabled = $('loadPreset').disabled = $('deletePreset').disabled = true;
+      return;
+    }
+    const placeholder = document.createElement('option');
+    placeholder.value = ''; placeholder.textContent = presets.length ? 'Select a saved timer' : 'No saved timers yet';
+    list.append(placeholder);
+    presets.forEach(({ name }) => {
+      const option = document.createElement('option');
+      option.value = name; option.textContent = name; list.append(option);
+    });
+    list.value = selectedName || '';
+    $('loadPreset').disabled = $('deletePreset').disabled = !list.value;
+  }
+  function writePresets(presets, selectedName, message) {
+    try {
+      localStorage.setItem(PRESETS_KEY, JSON.stringify(presets));
+      renderPresets(selectedName);
+      $('presetStatus').textContent = message;
+    } catch {
+      $('presetStatus').textContent = 'Saved timers could not be updated on this device.';
+    }
+  }
+  $('presetList').onchange = () => {
+    $('loadPreset').disabled = $('deletePreset').disabled = !$('presetList').value;
+  };
+  $('savePreset').onclick = () => {
+    const name = $('presetName').value.trim();
+    if (!name) { $('presetStatus').textContent = 'Enter a name for your timer.'; $('presetName').focus(); return; }
+    const presets = readPresets();
+    if (!presets) return;
+    const existing = presets.findIndex((preset) => preset.name.toLowerCase() === name.toLowerCase());
+    if (existing !== -1 && !confirm(`Replace the saved timer "${presets[existing].name}"?`)) return;
+    const preset = { name, settings: { ...cfg, labels: [...cfg.labels] } };
+    if (existing === -1) presets.push(preset); else presets[existing] = preset;
+    writePresets(presets, name, `Saved "${name}" on this device.`);
+  };
+  $('loadPreset').onclick = () => {
+    const presets = readPresets();
+    if (!presets) return;
+    const preset = presets.find(({ name }) => name === $('presetList').value);
+    if (!preset) return;
+    const settings = preset.settings;
+    Object.keys(LIMITS).forEach((key) => { cfg[key] = clamp(key, settings[key] ?? DEFAULTS[key]); $(key).value = cfg[key]; });
+    cfg.labels = Array.from({ length: cfg.sets }, (_, i) =>
+      Array.isArray(settings.labels) && typeof settings.labels[i] === 'string' ? settings.labels[i].slice(0, 30) : '');
+    cfg.wake = typeof settings.wake === 'boolean' ? settings.wake : DEFAULTS.wake;
+    cfg.sound = typeof settings.sound === 'boolean' ? settings.sound : DEFAULTS.sound;
+    $('wake').checked = cfg.wake; $('sound').checked = cfg.sound;
+    $('presetName').value = preset.name;
+    onChange();
+    $('presetStatus').textContent = `Loaded "${preset.name}".`;
+  };
+  $('deletePreset').onclick = () => {
+    const name = $('presetList').value;
+    const presets = readPresets();
+    if (!presets || !name || !confirm(`Delete the saved timer "${name}"?`)) return;
+    writePresets(presets.filter((preset) => preset.name !== name), '', `Deleted "${name}".`);
+  };
+  renderPresets();
+
   /* ---------- Audio ---------- */
   let ac;
-  function ctx() {
-    if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
-    if (ac.state === 'suspended') ac.resume();
-    return ac;
+  function unlockAudio() {
+    if (!cfg.sound) return;
+    try {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContext) throw new Error('Web Audio is not supported');
+      if (!ac || ac.state === 'closed') ac = new AudioContext();
+      // Start a silent buffer in the user gesture to unlock audio on iOS.
+      const source = ac.createBufferSource();
+      source.buffer = ac.createBuffer(1, 1, ac.sampleRate);
+      source.connect(ac.destination); source.start();
+      if (ac.state !== 'running') ac.resume().catch(audioError);
+      $('audioStatus').textContent = $('timerAudioStatus').textContent = '';
+    } catch (error) { audioError(error); }
+  }
+  function audioError(error) {
+    console.error('Unable to play timer sounds:', error);
+    $('audioStatus').textContent = $('timerAudioStatus').textContent = 'Sound could not start. Check your device sound settings and try again.';
   }
   function tone(freq, t0, dur, vol = 0.5, type = 'sine') {
-    const a = ctx(), o = a.createOscillator(), g = a.createGain();
+    const a = ac, o = a.createOscillator(), g = a.createGain();
     o.type = type; o.frequency.value = freq;
     g.gain.setValueAtTime(0.0001, t0);
     g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01);
@@ -103,8 +196,8 @@
     [[1, 1], [2.76, .5], [5.4, .25], [8.93, .12]].forEach(([m, v]) => tone(base * m, t0, dur / m ** 0.3, vol * v));
   }
   function play(kind) {
-    if (!cfg.sound) return;
-    const t = ctx().currentTime;
+    if (!cfg.sound || !ac) return;
+    const t = ac.currentTime;
     if (kind === 'work') { // high, triple strike: go!
       bell(1046, t); bell(1046, t + 0.22); bell(1568, t + 0.44, 2);
     } else if (kind === 'rest') { // low, soft descending two-note
@@ -130,6 +223,10 @@
   function releaseWake() { if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; } }
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && running && !wakeLock) requestWake();
+    if (document.visibilityState === 'visible' && running && !paused) {
+      cancelAnimationFrame(raf);
+      tick();
+    }
   });
 
   /* ---------- Timer ---------- */
@@ -138,7 +235,7 @@
 
   function startWorkout() {
     plan = build();
-    ctx(); // unlock audio inside user gesture
+    unlockAudio();
     $('setup').hidden = true; $('timer').hidden = false;
     running = true; paused = false;
     requestWake();
@@ -171,8 +268,9 @@
     if (secs !== lastShown) {
       lastShown = secs;
       $('clock').textContent = fmt(secs);
+      $('clock').style.setProperty('--clock-chars', fmt(secs).length);
       document.title = `${fmt(secs)} · ${NAMES[plan[idx].type]}`;
-      if (!paused && secs > 0 && secs <= 3 && secs !== plan[idx].dur) play('tick');
+      if (!paused && secs > 0 && secs <= 3) play('tick');
     }
   }
 
@@ -180,7 +278,7 @@
     remainingMs = endAt - performance.now();
     if (remainingMs <= 0) { enter(idx + 1); return; }
     draw();
-    raf = requestAnimationFrame(tick);
+    if (!document.hidden) raf = requestAnimationFrame(tick);
   }
   // rAF stops in background tabs; keep time advancing and phases flipping
   setInterval(() => { if (running && !paused && document.hidden) tick(); }, 500);
@@ -192,9 +290,10 @@
     $('phaseName').textContent = NAMES.done;
     $('label').textContent = 'Workout complete';
     $('clock').textContent = '✓';
+    $('clock').style.setProperty('--clock-chars', 1);
     $('progress').textContent = ''; $('next').textContent = '';
     $('pause').hidden = $('prev').hidden = $('skip').hidden = true;
-    $('stop').textContent = 'Close';
+    $('stop').setAttribute('aria-label', 'Close'); $('stop').title = 'Close';
     play('done');
     releaseWake();
   }
@@ -207,7 +306,8 @@
     document.title = 'HIIT Timer';
     $('timer').hidden = true; $('setup').hidden = false;
     $('pause').hidden = $('prev').hidden = $('skip').hidden = false;
-    $('pause').textContent = 'Pause'; $('stop').textContent = 'Stop';
+    setPauseButton(false);
+    $('stop').setAttribute('aria-label', 'Stop'); $('stop').title = 'Stop';
   }
 
   $('start').onclick = startWorkout;
@@ -222,10 +322,16 @@
   $('pause').onclick = () => {
     if (!running) return;
     paused = !paused;
-    $('pause').textContent = paused ? 'Resume' : 'Pause';
+    setPauseButton(paused);
     if (paused) { cancelAnimationFrame(raf); remainingMs = endAt - performance.now(); }
-    else { endAt = performance.now() + remainingMs; raf = requestAnimationFrame(tick); requestWake(); }
+    else { unlockAudio(); endAt = performance.now() + remainingMs; raf = requestAnimationFrame(tick); requestWake(); }
   };
+  function setPauseButton(isPaused) {
+    const text = isPaused ? 'Resume' : 'Pause';
+    $('pause').setAttribute('aria-label', text); $('pause').title = text;
+    $('pause').querySelector('.pause-icon').hidden = isPaused;
+    $('pause').querySelector('.play-icon').hidden = !isPaused;
+  }
 
   document.addEventListener('keydown', (e) => {
     if (!running || e.target.tagName === 'INPUT') return;
